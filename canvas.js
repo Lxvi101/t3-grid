@@ -82,6 +82,18 @@ export class Space {
     if (!indexed) this.big.push(index);
     return this;
   }
+  // Return each intersecting object once, in insertion order.
+  query(box) {
+    const indices = new Set();
+    const check = (i) => {
+      if (overlaps(box, this.list[i])) indices.add(i);
+    };
+    for (const i of this.big) check(i);
+    if (!this.span(box, (cell) => {
+      for (const i of this.cells.get(cell) || []) check(i);
+    })) return this.list.filter((item) => overlaps(box, item));
+    return [...indices].sort((a, b) => a - b).map(i => this.list[i]);
+  }
   first(box) {
     let best = Infinity;
     const check = (i) => {
@@ -129,6 +141,60 @@ export const sizes = {
   browser: [540, 370],
   device: [300, 510],
 };
+// Keep records we can't interpret out of the layout, but round-trip their
+// original data on every save. A compatible build can still restore them.
+export function restoreTiles(saved) {
+  const tiles = [],
+    skipped = [];
+  const point = (p) => Number.isFinite(p?.x) && Number.isFinite(p?.y);
+  function supported(id, t) {
+    if (
+      !id ||
+      t?.id !== id ||
+      typeof t.type !== "string" ||
+      !Object.hasOwn(sizes, t.type)
+    )
+      return false;
+    if (t.owner) {
+      try {
+        const owner = JSON.parse(t.owner);
+        if (!Array.isArray(owner) || owner.length < 2) return false;
+      } catch {
+        return false;
+      }
+    }
+    // Only thread popovers have a migration for old, non-floating panels.
+    if (t.owner && !t.floating && t.type === "shell")
+      return false;
+    if (!t.owner && ["git", "terminal", "browser", "device"].includes(t.type))
+      return false;
+    if (
+      t.type === "note" &&
+      ((t.text != null && typeof t.text !== "string") ||
+        (t.tasks != null &&
+          (!Array.isArray(t.tasks) ||
+            t.tasks.some((v) => !v || typeof v !== "object"))) ||
+        (t.photos != null && !Array.isArray(t.photos)))
+    )
+      return false;
+    if (t.type === "shell" && !(t.env && t.threadId && t.terminalId))
+      return false;
+    // Unpinned thread notes live in popovers and need no canvas geometry.
+    if (t.owner && !t.floating && !t.last) return true;
+    if (t.last && !point(t.last)) return false;
+    return (
+      (point(t) || (t.owner && !t.floating && t.last)) &&
+      Number.isFinite(t.w) &&
+      t.w > 0 &&
+      Number.isFinite(t.h) &&
+      t.h > 0
+    );
+  }
+  for (const entry of Object.entries(saved ?? {}))
+    (supported(...entry) ? tiles : skipped).push(entry);
+  return { tiles: Object.fromEntries(tiles), skipped };
+}
+
 export function newTile(type, owner, surface, center) {
   const [w, h] = sizes[type];
   const box = {

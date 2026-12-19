@@ -692,12 +692,21 @@ window.rows=rows;
     assert.equal(await page.locator(".tile.pop").count(), 0, "no panel opened");
     assert.equal(await page.locator(".empty").isVisible(), false);
     const composer = chat.locator("textarea");
-    await composer.focus();
+    await composer.click();
     await page.keyboard.type("f");
     await page.keyboard.press("Escape");
     await page.evaluate(() => notify.forEach((f) => f()));
     await page.waitForTimeout(150);
     assert.equal(await composer.inputValue(), "Quoted f");
+    await page.keyboard.type("d");
+    assert.equal(await composer.inputValue(),"Quoted fd");
+    await page.mouse.click(15,480);
+    // Simulate the T3 editor reclaiming focus after the user left chat.
+    await composer.focus();
+    await page.keyboard.press("d");
+    await page.locator(".ink-tools").waitFor();
+    assert.equal(await composer.inputValue(),"Quoted fd");
+    await page.locator(".ink-tools [data-cmd=done]").click();
     assert.equal(await page.locator(".peek-frame").isVisible(), false);
     assert.equal(await chat.evaluate((el) => el.dispatchEvent(new WheelEvent("wheel", {
       bubbles: true, cancelable: true, deltaY: 100,

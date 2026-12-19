@@ -12,10 +12,10 @@ import {
 import {
   arrange,
   newBoard,
+  restoreTiles,
   kept,
   geometry,
   storageKey,
-  newTile,
   sizes,
   bounds,
   subset,
@@ -44,6 +44,7 @@ import { screenPanel, screenSources } from "./screens.js";
 import { shellPanel, newShell, canShell } from "./shell.js";
 import { drawWires, drawCards, cardAt, setLight } from "./lod.js";
 import { followTheme } from "./theme.js";
+import { drawing, attachDrawing } from "./drawing.js";
 import { worktrees } from "./worktree.js";
 const isScreen = (type) => type === "browser" || type === "device";
 const paths = {
@@ -56,6 +57,7 @@ const paths = {
   git: '<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M6 8v8m12-7q0 6-10 6"/>',
   preview:
     '<circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>',
+  ink: '<path d="M4 20l5-1L21 7l-4-4L5 15zM14 6l4 4M13 20h8"/>',
   note: '<path d="M4 4h16v10l-6 6H4zM14 20v-6h6M8 9h8"/>',
   image:
     '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9" r="1.5"/><path d="m3 17 5-4 3 2 5-5 5 5"/>',
@@ -207,7 +209,7 @@ export function install(api) {
   });
   dialog.innerHTML = `
     <div class="grid" aria-hidden="true"></div>
-    <div class="board"></div>
+    <div class="board" tabindex="-1" role="application" aria-label="Fleet canvas"></div>
     <header>
       <button data-action="back" title="Back to T3 Code (Esc)" aria-label="Back to T3 Code">${svg("back")}</button>
       <strong>Fleet</strong>
@@ -219,7 +221,7 @@ export function install(api) {
       </div>
       <select aria-label="Filter by machine" title="Filter by machine"><option value="">All machines</option></select>
       <div class="scope canvas-tools"><button data-action="groups" title="Group by project" aria-pressed="false">${svg("groups")}<span>Projects</span></button>
-      <button data-action="note" title="Add a sticky note" aria-label="Add a sticky note">${svg("note")}<span>Note</span></button>
+      <button data-action="ink" title="Draw on canvas (D)" aria-label="Draw on canvas" aria-pressed="false">${svg("ink")}<span>Draw</span></button>
       <button data-action="machines" aria-label="Machine resources" title="Machine resources" aria-pressed="false">${svg("computer")}<span>Machines</span></button>
       </div>
       <button class="rings" data-action="usage" aria-label="Usage limits by account" aria-pressed="false" title="Usage and provider limits">${svg("usage")}</button>
@@ -257,6 +259,7 @@ export function install(api) {
     tick,
     surface;
   let state = newBoard(),
+    skippedTiles = [],
     noticeTimer,
     pop = null,
     expandedTile = null,
@@ -282,7 +285,7 @@ export function install(api) {
     try {
       // Streams are opt-in for this visit. Never restore an active viewer.
       const tiles = Object.fromEntries(
-        Object.entries(state.tiles).filter(([, t]) => !isScreen(t.type)),
+        [...skippedTiles, ...Object.entries(state.tiles).filter(([, t]) => !isScreen(t.type))],
       );
       localStorage.setItem(storageKey, JSON.stringify({ ...state, tiles }));
       return true;
@@ -368,6 +371,17 @@ export function install(api) {
   }
   const wires = layer("wires"),
     sketch = layer("sketch");
+  const ink = drawing({
+    dialog, board, notify, boxOf,
+    view: () => ({ x, y, z }),
+    targets: () => [...surface.cards, ...surface.tiles],
+    hideEmpty: (hasInk) => { if (hasInk) empty.hidden = true; },
+    onLoad: () => {
+      if (dialog.open && auto && surface && ink.has()) fit();
+      if (dialog.open && ink.skipped()) queue();
+    },
+    share: (button, png, box, close) => shareDrawing(button, png, box, close),
+  });
   // What the canvases show, for tests and debugging: the wires as SVG path
   // data, and the cards drawn without an element, where they are on screen.
   Object.defineProperty(wires, "paths", {
@@ -387,6 +401,7 @@ export function install(api) {
   new ResizeObserver(() => {
     viewW = dialog.clientWidth;
     viewH = dialog.clientHeight;
+    ink.viewport();
     schedulePaint();
   }).observe(dialog);
   const viewSize = () => [
@@ -402,11 +417,14 @@ export function install(api) {
   let gridScale = 0,
     paintRequest = 0;
   function transform() {
+    ink.placeLabel();
+    ink.viewport();
     board.style.transform = `translate3d(${x}px,${y}px,0) scale(${z})`;
     const step = 24 * z,
       wrap = (v) => (((v + 64) % step) + step) % step;
     if (gridScale !== z) {
       gridScale = z;
+      ink.zoom();
       grid.style.backgroundSize = `${step}px ${step}px`;
       const label = Math.round(z * 100) + "%";
       if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
@@ -633,6 +651,7 @@ export function install(api) {
   function setSurface(next) {
     surface = next;
     cardIndex = new Map(next.cards.map((n) => [n.id, n]));
+    ink.layout();
   }
   function fit(all = fullFit) {
     fullFit = all;
@@ -640,12 +659,14 @@ export function install(api) {
     auto = true;
     const w = dialog.clientWidth,
       h = dialog.clientHeight;
+    const drawingBox = ink.bounds();
+    const area = drawingBox ? bounds([drawingBox, { x: surface.left, y: surface.top, w: surface.width, h: surface.height }]) : surface;
     z = Math.max(
       all ? 0.05 : 0.6,
-      Math.min(1.05, (w - 88) / surface.width, (h - 188) / surface.height),
+      Math.min(1.05, (w - 88) / area.width, (h - 188) / area.height),
     );
-    x = Math.max(36, (w - surface.width * z) / 2) - surface.left * z;
-    y = Math.max(96, (h - surface.height * z) / 2) - surface.top * z;
+    x = Math.max(36, (w - area.width * z) / 2) - area.left * z;
+    y = Math.max(96, (h - area.height * z) / 2) - area.top * z;
     transform();
   }
   function zoom(
@@ -1072,9 +1093,13 @@ export function install(api) {
       fresh = [...filtered.visible.values()]
         .filter((n) => n.unread && cardIndex.has(n.id))
         .map((n) => n.id);
+      const unsupported = skippedTiles.length + ink.skipped();
+      const savedNotice = unsupported
+        ? `<small title="This version can’t open these items. They’re still saved locally.">${unsupported} unsupported</small>`
+        : "";
       update(
         $(".summary"),
-        `${svg("spark")}<span>${working} running</span>${fresh.length ? `<button class="news" data-action="news" title="Show new threads"><i></i>${fresh.length} new</button>` : ""}${pending.length ? `<button data-action="attention" aria-expanded="${!attention.hidden}">${pending.length} need${pending.length === 1 ? "s" : ""} input ${svg("expand")}</button>` : ""}<small>${online.size} of ${graph.hosts.length} online</small>`,
+        `${svg("spark")}<span>${working} running</span>${savedNotice}${fresh.length ? `<button class="news" data-action="news" title="Show new threads"><i></i>${fresh.length} new</button>` : ""}${pending.length ? `<button data-action="attention" aria-expanded="${!attention.hidden}">${pending.length} need${pending.length === 1 ? "s" : ""} input ${svg("expand")}</button>` : ""}<small>${online.size} of ${graph.hosts.length} online</small>`,
       );
       update(
         $(".requests"),
@@ -1131,7 +1156,8 @@ export function install(api) {
             reportMode,
           ),
         );
-      empty.hidden = filtered.matches > 0 || surface.tiles.length > 0;
+      $(".empty button").dataset.action = "recent";
+      empty.hidden = ink.has() || filtered.matches > 0 || surface.tiles.length > 0;
       if (!empty.hidden) {
         $(".empty strong").textContent = search.value
           ? "No matching threads"
@@ -1149,14 +1175,15 @@ export function install(api) {
       placePanel();
     } catch (error) {
       console.error("Fleet graph", error);
-      empty.hidden = false;
-      // Name the file and line, so a report says where it broke.
-      const at = String(error?.stack || "").match(/\/([\w.-]+\.js):(\d+)/);
-      $(".empty strong").textContent =
-        "Fleet couldn't read this T3 build. " +
-        error.message +
-        (at ? ` (${at[1].replace(/-\w{8}\.js$/, ".js")}:${at[2]})` : "");
-      $(".empty button").textContent = "Retry";
+      // Preserve the last usable surface. Technical details stay in the console.
+      empty.hidden = elements.size > 0 || ink.has();
+      if (empty.hidden) {
+        update($(".summary"), '<button data-action="retryBoard">Refresh failed · Retry</button>');
+      } else {
+        $(".empty strong").textContent = "Couldn’t load the canvas";
+        $(".empty button").dataset.action = "retryBoard";
+        $(".empty button").textContent = "Retry";
+      }
     }
   }
   // Writes only what changed, so a drag that moves one card touches one card.
@@ -1200,24 +1227,6 @@ export function install(api) {
     transform();
     remember();
   }
-  // A standalone sticky note is a canvas object. Thread panels use openPanel.
-  function addNote() {
-    const t = newTile("note", null, surface, {
-      x: (dialog.clientWidth / 2 - x) / z,
-      y: (dialog.clientHeight / 2 - y) / z,
-    });
-    state.tiles[t.id] = t;
-    search.value = "";
-    auto = false;
-    save();
-    render();
-    const el = elements.get(t.id);
-    if (el) {
-      expose(el.box);
-      el.querySelector("textarea")?.focus({ preventScroll: true });
-    }
-  }
-
   // Thread panels open as popovers in screen space beside their card. A
   // popover can be pinned, which leaves it on the canvas where it is. Neither
   // moves other cards or the viewport.
@@ -1253,8 +1262,12 @@ export function install(api) {
             : "Delete note";
     const tools = el.querySelector(".bar-tools");
     tools.innerHTML =
-      (t.type === "shell" ? button("shellTheme", "sun", "Light terminal") : "") +
-      (t.type === "note" ? "" : button("tileSize", "maximize", "Expand panel")) +
+      (t.type === "shell"
+        ? button("shellTheme", "sun", "Light terminal")
+        : "") +
+      (t.type === "note"
+        ? ""
+        : button("tileSize", "maximize", "Expand panel")) +
       button("dismiss", "close", label);
     const themeButton = tools.querySelector('[data-action="shellTheme"]');
     if (themeButton)
@@ -1655,7 +1668,7 @@ export function install(api) {
     menu.hidden = true;
     menu.replaceChildren();
     aim.p = aim.prev = null;
-    if (focused) dialog.focus({ preventScroll: true });
+    if (focused) focusCanvas();
   }
   function setHot(list, row) {
     for (const b of list.querySelectorAll(":scope > button.hot"))
@@ -1919,7 +1932,7 @@ export function install(api) {
           !p.deletedAt,
       )
       .sort((a, b) => String(a.title).localeCompare(String(b.title)));
-  async function startSession(env, projectId, at, rect, label, prompt) {
+  async function startSession(env, projectId, at, rect, label, prompt, drawing) {
     const host = hostsNow.find((h) => h.id === env);
     try {
       let id = projectId;
@@ -1945,6 +1958,7 @@ export function install(api) {
             if (!made?.threadId) return;
             state.pending[key(env, made.threadId)] = { at, t: Date.now() };
             save();
+            if (drawing) return attachDrawing(api, made.draftId, drawing).catch((err) => notify(err.message));
           }),
       );
     } catch (error) {
@@ -1980,7 +1994,7 @@ export function install(api) {
       recent?.project || "Scratch",
     );
   }
-  function sessionChoices(at, rect, only) {
+  function sessionChoices(at, rect, only, start = startSession) {
     const forHost = (h) => {
       const list = projectsOn(h.id);
       const items = list.map((p) => {
@@ -1988,7 +2002,7 @@ export function install(api) {
         return {
           label: name,
           icon: "folder",
-          run: () => startSession(h.id, p.id, at, rect, name),
+          run: () => start(h.id, p.id, at, rect, name),
         };
       });
       if (items.length) items.push("-");
@@ -1996,7 +2010,7 @@ export function install(api) {
         label: "Scratch",
         hint: "No project",
         icon: "note",
-        run: () => startSession(h.id, null, at, rect),
+        run: () => start(h.id, null, at, rect),
       });
       return { items, filter: list.length > 7 ? "Filter " + h.name + " projects" : null };
     };
@@ -2014,6 +2028,40 @@ export function install(api) {
       filter: null,
     };
   }
+  function shareDrawing(button, png, box, finish) {
+    if (!api.composerDrafts) return notify("This T3 build can’t attach drawings.");
+    const rect = button.getBoundingClientRect();
+    const at = { x: box.x + box.w + 34, y: box.y };
+    const exportDrawing = async (use) => {
+      try {
+        const image = await png();
+        if (!button.isConnected || !button.getClientRects().length) return;
+        await finish();
+        await use(image);
+      } catch (error) {
+        notify(error.message || "Couldn’t attach this drawing.");
+      }
+    };
+    const sessions = sessionChoices(at, rect, null, (env, project, at, rect, name) =>
+      exportDrawing((image) => startSession(env, project, at, rect, name, undefined, image)));
+    const online = new Set(hostsNow.filter((h) => h.online).map((h) => h.id));
+    const threads = [...arranged.nodes.values()]
+      .filter((n) => !n.native && n.open !== false && online.has(n.env))
+      .sort((a, b) => b.updated - a.updated)
+      .map((n) => ({
+        label: n.title, hint: n.project || n.host, icon: "spark",
+        run: () => exportDrawing(async (image) => {
+          await attachDrawing(api, n.ref, image);
+          openPeek(n, rect);
+        }),
+      }));
+    openMenu(rect.left, rect.bottom + 5, [
+      { label: "New session", icon: "plus", disabled: !canStart() || !online.size, ...sessions },
+      { label: "Existing thread", icon: "spark", disabled: !threads.length,
+        items: threads, filter: threads.length > 7 ? "Filter threads" : null },
+    ]);
+  }
+
   // Updates: when a newer Fleet release is out, one click runs the install
   // command on this Mac. T3 Code reloads Fleet when the new build lands.
   let release = null,
@@ -2653,6 +2701,7 @@ export function install(api) {
   }
   dialog.addEventListener("contextmenu", (e) => {
     if (fromChat(e)) return;
+    if (ink.active()) { e.preventDefault(); ink.close(); return; }
     // Text fields and panel content keep their own menu.
     if (
       e.target.closest(
@@ -2920,6 +2969,7 @@ export function install(api) {
       if (chatCount) dialog.show();
       else dialog.showModal();
       syncChatLayer();
+      focusCanvas();
       queue();
     };
     if (reduced() || !peek.geo) return finish();
@@ -3448,6 +3498,7 @@ export function install(api) {
     dialog.close();
     if (active) dialog.show();
     else dialog.showModal();
+    if (!chatOwner) focusCanvas();
   }
   function syncChat(el, n) {
     const expanded = api.mountChat && !n.native && n.w >= CHAT_W && n.h >= CHAT_H;
@@ -3708,22 +3759,22 @@ export function install(api) {
         );
       }
     }
-    for (const b of surface.tiles) {
-      const t = state.tiles[b.id];
+    function renderTile(b, t) {
       if (!elements.has(t.id)) {
         const el = panelElement(t.type, "div");
         board.append(el);
         elements.set(t.id, el);
         tileTools(el, t);
         const body = el.querySelector(".body");
-        if (t.type === "shell")
+        if (t.type === "shell") {
+          if (!canShell(api)) throw new Error("Terminal integration unavailable");
           el.shell = shellPanel(body, api, t, state.shellTheme || appTheme);
-        else if (t.owner) mountPanel(el, t.type, t.owner);
+        } else if (t.owner) mountPanel(el, t.type, t.owner);
         else if (t.type === "preview")
           previewPanel(body, t, save, previewWhere(null, t));
         else notePanel(body, t, save, notify, button);
       }
-      used.add(t.id);
+
       const el = draw(t.id, "tile", b);
       if (t.type === "shell") {
         // One switch for every terminal, light or dark.
@@ -3741,6 +3792,39 @@ export function install(api) {
         update(el.querySelector(".bar small"), esc(t.label));
       } else if (t.owner) refresh(el, t.type, t.owner);
     }
+    for (const b of surface.tiles) {
+      const t = state.tiles[b.id];
+      used.add(t.id);
+      if (elements.get(t.id)?.classList.contains("tile-unavailable")) {
+        draw(t.id, "tile", b);
+        continue;
+      }
+      try {
+        renderTile(b, t);
+      } catch (error) {
+        // A failed mount can leave a node without its controller. Replace it
+        // once, then retry only on request or when the board is reopened.
+        console.warn("Fleet panel unavailable", t.type, error);
+        const failed = elements.get(t.id);
+        if (failed === expandedTile) expandTile(failed, false);
+        failed?.remove();
+        elements.delete(t.id);
+        try {
+          failed?.screen?.stop();
+          failed?.shell?.stop();
+        } catch (cleanupError) {
+          console.warn("Fleet panel cleanup", cleanupError);
+        }
+        const el = draw(t.id, "tile tile-unavailable", b);
+        el.innerHTML = '<div class="bar"><strong></strong></div><div class="body">This panel couldn’t open.<button>Retry</button></div>';
+        el.querySelector("strong").textContent = labels[t.type];
+        el.querySelector("button").onclick = () => {
+          el.remove();
+          elements.delete(t.id);
+          render();
+        };
+      }
+    }
     if (pop) refresh(pop.el, pop.type, pop.owner);
     for (const [id, el] of elements)
       if (!used.has(id)) {
@@ -3757,9 +3841,53 @@ export function install(api) {
     paint();
   }
 
+  // T3 forwards printable keys and paste to a composer during window
+  // capture. Its application-role exclusion needs a real focus target even
+  // after a chat blurs or a toolbar button disappears.
+  let chatOwner = null;
+  let tabbing = false;
+  function focusCanvas() {
+    chatOwner = null;
+    if (ink.active()) ink.focus();
+    else board.focus({ preventScroll: true });
+  }
+  dialog.addEventListener("pointerdown", (e) => {
+    chatOwner = e.target.closest(".fleet-chat");
+  }, true);
+  dialog.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    tabbing = true;
+    setTimeout(() => { tabbing = false; }, 0);
+  }, true);
+  document.addEventListener("focusin", (e) => {
+    if (!dialog.open || peek) return;
+    const chat = e.target.closest(".fleet-chat");
+    if (tabbing) {
+      chatOwner = chat;
+      tabbing = false;
+    }
+    if (e.target === dialog) return focusCanvas();
+    if ((chat && chat !== chatOwner) || appRoot()?.contains(e.target)) {
+      const previous = e.relatedTarget;
+      const previousChat = previous?.closest?.(".fleet-chat");
+      if (previous && dialog.contains(previous) && previous !== dialog &&
+          (!previousChat || previousChat === chatOwner)) {
+        previous.focus({ preventScroll: true });
+      } else focusCanvas();
+    }
+  }, true);
+  dialog.addEventListener("focusout", (e) => {
+    if (e.relatedTarget) return;
+    queueMicrotask(() => {
+      if (dialog.open && !peek && document.activeElement === document.body)
+        focusCanvas();
+    });
+  });
   trigger.onclick = () => {
     if (dialog.open) return;
     dialog.showModal();
+    focusCanvas();
+    void ink.open();
     void checkUpdate();
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
@@ -3770,7 +3898,9 @@ export function install(api) {
         delete saved.frames;
         delete saved.projectView;
       }
-      state = Object.assign(newBoard(), saved);
+      const { tiles, skipped } = restoreTiles(saved.tiles);
+      skippedTiles = skipped;
+      state = Object.assign(newBoard(), saved, { tiles });
     } catch {
       notify("Couldn’t read the saved canvas.");
     }
@@ -3796,11 +3926,15 @@ export function install(api) {
     // close event while Fleet is still open: not a real close.
     if (dialog.open) return;
     endPeek();
+    chatOwner = null;
+    ink.close();
+    releaseSpace();
     flushView();
     notified = new Set();
     closePanel();
     closeMenu();
     expandedTile = null;
+    $(".pop-scrim").hidden = true;
     for (const off of unsub.splice(0)) off();
     for (const s of subscriptions.values()) s.stop();
     subscriptions.clear();
@@ -3899,7 +4033,15 @@ export function install(api) {
       );
       render();
     },
-    note: () => addNote(),
+    ink: () => {
+      closeMenu();
+      closePanel();
+      if (expandedTile) expandTile(expandedTile, false);
+      auto = false;
+      remember();
+      focusCanvas();
+      ink.toggle();
+    },
     panelClose: () => closePanel(),
     peekClose: () => closePeek(),
     peekOpen: () => closePeek(true),
@@ -3913,6 +4055,7 @@ export function install(api) {
     minus: () => zoom(z / 1.2),
     plus: () => zoom(z * 1.2),
     reset: () => zoom(1),
+    retryBoard: () => render(),
     recent: () => {
       if (search.value) search.value = "";
       else setScope(scope === "home" ? "7d" : "home");
@@ -3978,6 +4121,35 @@ export function install(api) {
       menuKeys(e);
       return;
     }
+    if (drag?.selection) {
+      e.preventDefault();
+      if (e.key === "Escape") finishSelection(true);
+      return;
+    }
+    if (
+      !peek &&
+      !expandedTile &&
+      !e.target.closest(
+        "input,textarea,select,[contenteditable],.shell,button",
+      ) &&
+      e.key === " "
+    ) {
+      e.preventDefault();
+      spacePan = true;
+      dialog.classList.add("space-pan");
+      if (ink.active()) ink.key(e);
+      return;
+    }
+    if (ink.key(e)) {
+      e.preventDefault();
+      return;
+    }
+    if (!peek && !expandedTile && !e.metaKey && !e.ctrlKey && !e.altKey &&
+        e.key.toLowerCase() === "d" && !e.target.closest("input,textarea,select,[contenteditable],.shell")) {
+      e.preventDefault();
+      actions.ink();
+      return;
+    }
     // Terminals get every key, including Escape for editors like vim.
     if (e.target.closest(".shell")) {
       if (e.key === "Escape") e.preventDefault();
@@ -4014,6 +4186,7 @@ export function install(api) {
         actions.usage();
         return;
       }
+      if(ink.clearSelection())return;
       dialog.close();
       return;
     }
@@ -4046,10 +4219,11 @@ export function install(api) {
     "wheel",
     (e) => {
       // Menus scroll natively. Scrolling anywhere else closes them.
-      if (e.target.closest(".ctx,.chip-preview")) return;
+      if (e.target.closest(".ctx,.chip-preview,.ink-tools")) return;
       closeMenu();
       if (e.target.closest(".pop,.pop-scrim")) return;
-      if ((e.target.closest(".body,.usage") || fromChat(e)) && !e.ctrlKey && !e.metaKey) return;
+      const scrollable = e.target.closest(".body,.usage");
+      if ((scrollable || fromChat(e)) && !e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       scrolling();
       if (
@@ -4077,13 +4251,84 @@ export function install(api) {
     },
     { passive: false },
   );
+  const canvasDrop = (e) =>
+    e.target === dialog || e.target === board || e.target === grid;
+  dialog.addEventListener("dragover", (e) => {
+    if (canvasDrop(e) && e.dataTransfer.types.includes("Files"))
+      e.preventDefault();
+  });
+  dialog.addEventListener("drop", (e) => {
+    if (!canvasDrop(e) || !e.dataTransfer.files.length) return;
+    e.preventDefault();
+    const images = [...e.dataTransfer.files].filter((f) =>
+      /^image\/(png|jpeg|webp)$/.test(f.type),
+    );
+    if (!images.length) return notify("Drop PNG, JPEG or WebP images here.");
+    void ink.drop(images, e);
+  });
+  let spacePan = false;
+  function releaseSpace() {
+    spacePan = false;
+    dialog.classList.remove("space-pan");
+  }
+  window.addEventListener("keyup", (e) => {
+    if (e.key === " ") releaseSpace();
+  });
+  window.addEventListener("blur", () => {
+    releaseSpace();
+    if (drag?.selection) finishSelection(true);
+  });
+  function selectionMembers(ids) {
+    const group = [];
+    for (const b of surface.cards)
+      if (ids.has(b.id)) {
+        group.push({
+          kind: "card",
+          b,
+          start: geometry(b),
+          origin: origin(b),
+          frame: b.frame ?? null,
+        });
+      }
+    for (const b of surface.tiles)
+      if (ids.has(b.id)) {
+        const t = state.tiles[b.id];
+        // An attached panel already travels with its selected owner.
+        if (ids.has(t.owner)) continue;
+        group.push({
+          kind: "tile",
+          b,
+          start: geometry(b),
+          owner: cardIndex.get(t.owner),
+          home: surface.frames.find((f) => f.id === t.frame),
+        });
+      }
+    return group;
+  }
+  function finishSelection(cancelled) {
+    const d = drag;
+    drag = null;
+    cancelAnimationFrame(previewRequest);
+    previewRequest = 0;
+    if (!cancelled && d.g && d.members.length) {
+      commit(state, d, true);
+      save();
+    }
+    d.selection.finish(cancelled);
+    if (!moved && !d.el && !cancelled) closePanel();
+    if (moved && !cancelled) remember();
+    render();
+    requestAnimationFrame(() => (moved = false));
+  }
   dialog.onpointerdown = (e) => {
-    if (fromChat(e)) return;
+    if (drag || fromChat(e)) return;
     if (!e.target.closest(".ctx")) closeMenu();
     moved = false;
     if (
       e.button !== 0 ||
-      e.target.closest("header,footer,.empty,aside,button,.body,.pop,.chip-preview")
+      e.target.closest(
+        "header,footer,.empty,aside,button,.body,.pop,.chip-preview",
+      )
     )
       return;
     if (e.target.matches(".pop-scrim")) {
@@ -4091,11 +4336,25 @@ export function install(api) {
       else resizePanel(false);
       return;
     }
+    focusCanvas();
+    if (spacePan || ink.panning()) {
+      e.preventDefault();
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        left: x,
+        top: y,
+        pan: true,
+      };
+      return;
+    }
     let el = e.target
       .closest(".node,.tile,.frame .bar,.hub")
       ?.closest(".node,.tile,.frame,.hub");
     // A card the canvas draws becomes an element, to drag or click.
-    const sketchedCard = !el && sketchedAt(e.clientX, e.clientY);
+    const sketchedCard =
+      !ink.active() && !el && sketchedAt(e.clientX, e.clientY);
     if (sketchedCard) el = showCard(sketchedCard.id);
     const b = el?.box;
     const kind = !el
@@ -4107,6 +4366,24 @@ export function install(api) {
           : el.matches(".tile")
             ? "tile"
             : "card";
+    const gridId = b?.id ?? ink.selectedGridAt(e);
+    const selection =
+      !e.target.matches(".resize") && kind !== "hub" && kind !== "frame"
+        ? ink.boardGesture(e, gridId)
+        : null;
+    if (selection) {
+      e.preventDefault();
+      drag = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        el,
+        selection,
+        members: selection.moving ? selectionMembers(selection.gridIds) : [],
+      };
+      return;
+    }
+    ink.clearSelection();
     drag = {
       id: e.pointerId,
       x: e.clientX,
@@ -4155,6 +4432,14 @@ export function install(api) {
   // Write a drag's result into a board. The live preview writes into a copy
   // every frame. Releasing writes the same result into the saved board.
   function commit(target, d, final) {
+    if (d.selection) {
+      for (const member of d.members) {
+        const { start } = member;
+        const g = { ...start, x: start.x + d.g.dx, y: start.y + d.g.dy };
+        commit(target, { ...member, g }, final);
+      }
+      return;
+    }
     const { b, g, start } = d;
     if (d.kind === "hub") {
       const dx = g.x - start.x,
@@ -4174,7 +4459,8 @@ export function install(api) {
             target.grouped[id] = shift(state.grouped[id]);
       } else
         for (const id of d.cards)
-          if (state.positions[id]) target.positions[id] = shift(state.positions[id]);
+          if (state.positions[id])
+            target.positions[id] = shift(state.positions[id]);
       return;
     }
     if (d.kind === "frame") {
@@ -4265,11 +4551,7 @@ export function install(api) {
         h: Math.max(el.matches(".node") ? H : 160, h),
       };
     const chat = w >= (W + CHAT_W) / 2 && h >= (H + CHAT_H) / 2;
-    const stop = chat
-      ? w <= CHAT_W || h <= CHAT_H
-        ? "chat"
-        : null
-      : "card";
+    const stop = chat ? (w <= CHAT_W || h <= CHAT_H ? "chat" : null) : "card";
     if (stop && stop !== d.stop) snapped(el);
     d.stop = stop;
     return chat
@@ -4293,11 +4575,18 @@ export function install(api) {
       dy = e.clientY - drag.y;
     // A click on a trackpad can wobble a few pixels. Objects need a clear
     // pull before they move, or the click would pin a card instead of
-    // opening it. The canvas itself pans sooner.
+    // opening it. Selection boxes and panning start sooner.
     if (!moved && Math.hypot(dx, dy) < (drag.el ? 10 : 5)) return;
     if (!moved) dialog.setPointerCapture(e.pointerId);
     moved = true;
     auto = false;
+    if (drag.selection) {
+      drag.g = { dx: dx / z, dy: dy / z };
+      drag.selection.move(drag.g.dx, drag.g.dy);
+      if (drag.members.length && !previewRequest)
+        previewRequest = requestAnimationFrame(preview);
+      return;
+    }
     dialog.classList.add("panning");
     const { el, start, resize } = drag;
     if (!el) {
@@ -4312,14 +4601,13 @@ export function install(api) {
       : { ...start, x: start.x + dx / z, y: start.y + dy / z };
     if (!previewRequest) previewRequest = requestAnimationFrame(preview);
   };
-  dialog.onpointerup = dialog.onpointercancel = () => {
-    if (!drag) return;
+  dialog.onpointerup = dialog.onpointercancel = (e) => {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (drag.selection) return finishSelection(e.type === "pointercancel");
     const d = drag;
     drag = null;
     cancelAnimationFrame(previewRequest);
     previewRequest = 0;
-    // A click on empty canvas dismisses the popover. Panning keeps it open.
-    if (!moved && !d.el) closePanel();
     // A click on a machine shows its details.
     if (!moved && d.kind === "hub") openMachine(d.b.id);
     if (!moved && d.kind === "frame" && d.projectName) openExplorer(d.b.id);

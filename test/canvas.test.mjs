@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { key, filterGraph } from "../graph.js";
-import { newBoard, arrange, kept, geometry } from "../canvas.js";
+import { newBoard, arrange, kept, geometry, restoreTiles } from "../canvas.js";
 import {
   previewURL,
   usageFor,
@@ -471,4 +471,24 @@ test("localhost addresses a thread mentioned, newest first", async () => {
   });
   assert.deepEqual(urls, ["http://localhost:9000/", "http://localhost:8080/", "http://localhost:3000/docs", "http://localhost:5173/", "http://localhost:4321/"]);
   assert.deepEqual(citedURLs(null), []);
+});
+
+test("restore keeps popover notes and isolates incompatible entries before layout", () => {
+  const valid = {
+    note: { id: "note", type: "note", owner: id, text: "Remember" },
+    free: { id: "free", type: "note", x: 0, y: -120, w: 300, h: 220 },
+  };
+  const unknown = {
+    old: { id: "old", type: "legacy", owner: id },
+    broken: { id: "broken", type: "note", text: 17, owner: id },
+    mismatch: { ...valid.free },
+    malformed: { id: "malformed", type: "note", owner: "not JSON" },
+    missing: null,
+    geometry: { ...valid.free, id: "geometry", x: null },
+    board: { id: "board", type: "whiteboard", owner: id },
+  };
+  const { tiles, skipped } = restoreTiles({ ...valid, ...unknown });
+  assert.deepEqual(tiles, valid);
+  assert.deepEqual(Object.fromEntries(skipped), unknown);
+  assert.deepEqual([...kept({ ...newBoard(), tiles })], [id]);
 });

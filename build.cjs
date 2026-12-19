@@ -76,6 +76,8 @@ try {
   // import is missing here, instead of shipping a frontend that can't load.
   const modules = [
     "inlineChat",
+    "drawing",
+    "rough",
     "graph",
     "canvas",
     "panels",

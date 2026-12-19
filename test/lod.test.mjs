@@ -108,3 +108,15 @@ test("cardAt finds the topmost card under a point", () => {
   assert.equal(cardAt(cards, { x: 10, y: 5 }).id, "a");
   assert.equal(cardAt(cards, { x: 500, y: 5 }), null);
 });
+
+test("viewport queries deduplicate overlapping cells and keep stacking order", () => {
+  const below = { x: -40, y: -40, w: 600, h: 600 };
+  const backdrop = { x: -100000, y: -100000, w: 200000, h: 200000 };
+  const above = { x: 510, y: 510, w: 20, h: 20 };
+  const distant = { x: 3000, y: 2800, w: 100, h: 300 };
+  const list = [below, backdrop, distant, above];
+  const index = new Space(list);
+  assert.deepEqual(index.query(below), [below, backdrop, above]);
+  assert.deepEqual(index.query(backdrop), list);
+  assert.deepEqual(index.query(distant), [backdrop, distant]);
+});

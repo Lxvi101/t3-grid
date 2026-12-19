@@ -359,6 +359,11 @@ ${quietVisits ? `const fleetVisit = fleetVisitTracker(${react}, ${tracker});` : 
     }
   } catch {}
   if (!shellOpen) console.warn("Fleet: T3's open-in-editor action changed; the Git panel can't open folders");
+  // Use the same composer store as T3's window screenshot attachment action.
+  // Optional so an upstream change leaves drawing and export available.
+  const draftStore = js.match(
+    /(?:let |,)[\w$]+=([\w$]+)\.getState\(\);[^;]{1,120};let [\w$]+=await [\w$]+\.readSnapShot\(/,
+  )?.[1];
   const link = `
 ;import { mountChat as fleetMountChat, engageChat as fleetEngageChat } from "${inline}";
 Promise.all([import("/board-${revision}.js"), import("./${chunk}"), import("./${server.file}")${draftImport}]).then(([ui, deps, server, draft]) =>
@@ -367,6 +372,7 @@ Promise.all([import("/board-${revision}.js"), import("./${chunk}"), import("./${
     previews: ${previews}, runtimeId: ${runtimeId},
     loadBrowser: () => import("./${browser.file}").then(m => ({access:m.${browserAccess}, painter:m.${painter}, connect:m.${connect}})),
     devices: server.${devices}, deviceAccess: server.${deviceAccess}, loadDevice: () => import("./${device.file}"),
+    ${draftStore ? `composerDrafts: () => ${draftStore}.getState(),` : ""}
     fleetVersion: ${JSON.stringify(fleetVersion)}, providerIcons: ${JSON.stringify(icons)},
     ${gpu} ${commands} ${shell} ${sessions} ${shellOpen} status: ${status}, router: ${router}, families: ${families}, config: ${config}, git: deps.${git}, detail: deps.${exported} })
 ).catch(error => console.error("Fleet unavailable", error));

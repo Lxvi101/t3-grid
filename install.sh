@@ -13,7 +13,7 @@
 #   FLEET_DIR      where the source checkout lives (default: ~/.t3/frontend-src/fleet)
 set -eu
 
-version=${FLEET_VERSION:-v1.4.2}
+version=${FLEET_VERSION:-v1.5.0}
 repo=${FLEET_REPO:-https://github.com/Lxvi101/t3-grid.git}
 dir=${FLEET_DIR:-"$HOME/.t3/frontend-src/fleet"}
 app=${T3_APP:-"/Applications/T3 Code (Beta).app"}

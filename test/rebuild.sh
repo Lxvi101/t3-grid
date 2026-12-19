@@ -16,6 +16,9 @@ cd "$temp/src"
 printf '{"customFrontend":{"directory":"%s"}}\n' "$target" > "$settings"
 ./build.sh --if-needed
 test -s "$target/index.html"
+test -s "$target"/drawing-*.js
+test ! -e "$target"/whiteboard-*/sdk.js
+grep -q 'composerDrafts:' "$target"/assets/main-*.js
 cp "$target/index.html" "$temp/first"
 ./build.sh --if-needed
 cmp "$temp/first" "$target/index.html"
@@ -27,7 +30,7 @@ cmp "$temp/first" "$target/index.html"
 echo "Other frontend selection respected"
 printf '{"customFrontend":{"directory":"%s"}}\n' "$target" > "$settings"
 mv bridge.cjs bridge.good
-echo 'module.exports = () => { throw Error("mock incompatible client"); };' > bridge.cjs
+echo 'module.exports = () => { throw Error("mock incompatible client"); }; module.exports.findSharedChunk = require("./bridge.good").findSharedChunk;' > bridge.cjs
 if ./build.sh --if-needed > "$temp/log" 2>&1; then exit 1; fi
 grep -q 'mock incompatible client' "$temp/log"
 cmp "$temp/first" "$target/index.html"

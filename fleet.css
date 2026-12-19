@@ -46,7 +46,7 @@
   overflow: clip;
   isolation: isolate;
   user-select: none;
-  cursor: grab;
+  cursor: default;
   background: var(--bg);
   font:
     13px/1.35 -apple-system,
@@ -314,6 +314,7 @@
 #t3-fleet :is(.hub, .node, .frame, .tile) {
   contain: layout style;
 }
+#t3-fleet.space-pan, #t3-fleet.space-pan .node { cursor: grab; }
 #t3-fleet.panning,
 #t3-fleet.panning .node {
   cursor: grabbing;
@@ -1170,6 +1171,232 @@
   border: none;
   background: #fff;
 }
+/* Native drawing objects share the board's transform. The tool strip and
+   input plane stay in screen space, independent of the board zoom. */
+#t3-fleet svg.ink-art:not(.wires) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 4;
+}
+#t3-fleet .ink-input {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  outline: none;
+}
+#t3-fleet.drawing .empty,
+#t3-fleet.drawing header > :is(.scope, select, .update) { display: none; }
+#t3-fleet.drawing header { pointer-events: none; }
+#t3-fleet.drawing header > button { pointer-events: auto; }
+#t3-fleet.drawing header .rings { margin-left: auto; }
+#t3-fleet.drawing > .notice {
+  top: auto;
+  bottom: 64px;
+  pointer-events: none;
+}
+#t3-fleet.drawing > .notice button { pointer-events: auto; }
+#t3-fleet .ink-tools {
+  width: max-content;
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  z-index: 5;
+  max-width: 96%;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+#t3-fleet .ink-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  max-width: 94vw;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: #202120;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 5px 25px #0004;
+}
+#t3-fleet .ink-row i {
+  background: none;
+  width: 0;
+  border-radius: 0;
+  height: 18px;
+  border-left: 1px solid var(--line);
+  margin: 0 5px;
+}
+#t3-fleet .ink-row button, #t3-fleet .ink-row select {
+  flex: none;
+  white-space: nowrap;
+  width: auto;
+  height: 32px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg);
+}
+#t3-fleet .ink-row select {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+#t3-fleet .ink-row button:hover:not(:disabled) { background-color: #ffffff19; }
+#t3-fleet .ink-row button:disabled { opacity: .38; cursor: default; }
+#t3-fleet .ink-row button[aria-pressed=true],
+#t3-fleet [data-action=ink][aria-pressed=true] {
+  background: #ff965b26;
+  color: #ffa672;
+}
+#t3-fleet .ink-row [data-cmd=done] {
+  background: #ff965b;
+  color: #21160e;
+  font-weight: 650;
+}
+#t3-fleet .ink-main [data-cmd=style] { gap: 3px; padding: 0 6px; }
+#t3-fleet .ink-main [data-cmd=style] span {
+  width: 18px;
+  height: 18px;
+  background: var(--swatch);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #ffffff42;
+}
+#t3-fleet .ink-main [data-cmd=style] svg { width: 12px; color: var(--fleet-muted); }
+#t3-fleet .ink-main [aria-expanded=true] { background: #ffffff14; }
+#t3-fleet .ink-style {
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 0;
+  display: grid;
+  width: min(276px, 94vw);
+  gap: 8px;
+  padding: 12px;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#t3-fleet .ink-style :is(.ink-palette,.ink-choice,.ink-selection,.ink-context) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#t3-fleet .ink-style .ink-palette {
+  justify-content: space-between;
+  padding: 4px 2px 9px;
+  border-bottom: 1px solid var(--line);
+}
+#t3-fleet .ink-choice span { width: 62px; color: var(--fleet-muted); font-size: 12px; }
+#t3-fleet .ink-style button, #t3-fleet .ink-row select {
+  height: 29px;
+  padding-inline: 5px;
+  background-color: #ffffff09;
+  font-size: 11px;
+}
+#t3-fleet .ink-choice button { flex: 1; }
+#t3-fleet .ink-choice b { width: 22px; border-top: 2px solid currentColor; }
+#t3-fleet [data-value="1.5"] b { border-width: 1px; }
+#t3-fleet [data-value="3"] b { border-width: 3px; }
+#t3-fleet [data-value="6"] b { border-width: 5px; }
+#t3-fleet [data-value=dash] b { border-top-style: dashed; }
+#t3-fleet [data-value=dot] b { border-top-style: dotted; }
+#t3-fleet [data-style=fill] b {
+  width: 15px;
+  height: 15px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  --hatch: repeating-linear-gradient(45deg, transparent 0 3px, currentColor 3px 4px);
+}
+#t3-fleet [data-value=hachure] b { background: var(--hatch); }
+#t3-fleet [data-value=cross-hatch] b {
+  background: var(--hatch), repeating-linear-gradient(-45deg, transparent 0 3px, currentColor 3px 4px);
+}
+#t3-fleet [data-value=solid] b { background: currentColor; }
+#t3-fleet .ink-selection { border-top: 1px solid var(--line); padding-top: 8px; }
+#t3-fleet .ink-selection button { padding: 0 9px; }
+#t3-fleet .ink-selection [data-cmd=delete] { margin-left: auto; color: #ff9a94; }
+#t3-fleet .ink-context { flex-wrap: wrap; }
+#t3-fleet .ink-context select { flex: 1; min-width: 0; }
+#t3-fleet .ink-context [data-prop=route] { flex-basis: 100%; }
+#t3-fleet .ink-row button[data-color-ink], #t3-fleet .ink-style input[type=color] {
+  flex: none;
+  height: 20px;
+  width: 20px;
+  border: 1px solid #ffffff36;
+  background: var(--swatch);
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
+}
+#t3-fleet .ink-row [data-color-ink][aria-pressed=true] {
+  outline: 1px solid var(--fg);
+  outline-offset: 2px;
+}
+@media (max-width: 730px) {
+  #t3-fleet .ink-main { flex-wrap: wrap; justify-content: center; }
+  #t3-fleet .ink-main button { padding-inline: 6px; }
+  #t3-fleet .ink-style { max-height: calc(100dvh - 155px); }
+}
+@media (max-width: 990px) {
+  #t3-fleet.drawing header { visibility: hidden; }
+  #t3-fleet .ink-tools { top: 36px; }
+}
+#t3-fleet .ink-style input[type=color] {
+  flex: none;
+  appearance: none;
+  background: conic-gradient(#ff7781, #ffd962, #68dda6, #67bfff, #b592ff, #ff7781);
+  overflow: hidden;
+}
+#t3-fleet .ink-style input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; }
+#t3-fleet .ink-style input[type=color]::-webkit-color-swatch {
+  border-radius: 50%;
+  border: 1px solid #191a19;
+}
+#t3-fleet .ink-label,
+#t3-fleet .ink-label:focus {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+  z-index: 6;
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  outline: 1px solid #9182ff;
+  outline-offset: 3px;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  resize: none;
+  white-space: pre;
+  font-family: system-ui, sans-serif;
+  letter-spacing: normal;
+  font-weight: 400;
+  line-height: 1.3;
+  user-select: text;
+}
+#t3-fleet .ink-scale-text {
+  position: absolute;
+  z-index: 7;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: white;
+  border: 1px solid #9182ff;
+  cursor: nwse-resize;
+  transform: translate(-50%, -50%);
+}
+
 #t3-fleet .tile.note {
   --tone: #f7d78d;
   background: linear-gradient(145deg, #383226, #29251e);
@@ -3280,4 +3507,22 @@
     inset: -60px;
     opacity: 0;
   }
+}
+
+#t3-fleet .tile-unavailable .body {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  padding: 14px;
+  font-size: 13px;
+  text-align: center;
+  color: var(--fleet-muted);
+}
+#t3-fleet .tile-unavailable button {
+  background: #ffffff0f;
+  padding: 6px 12px;
+  border-radius: 8px;
+  color: var(--tone);
 }
