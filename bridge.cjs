@@ -259,13 +259,15 @@ ${quietVisits ? `const fleetVisit = fleetVisitTracker(${react}, ${tracker});` : 
       /([\w$]+)\(\{access:[\w$]+,threadId:[\w$]+\.threadId,tabId:[\w$]+\.tabId,maxWidth:/,
     ),
   );
-  const server = readChunk("ServerUpdateAction");
+  // T3 may bundle the device registry into main instead of a lazy chunk.
+  const registryPattern =
+    /let [\w$]+=([\w$]+)\.state\(\{environmentId:[\w$]+,input:\{\}\}\);return [\w$]+\.getNodes\(\)\.has/;
+  const server = registryPattern.test(js)
+    ? { file: main, code: js }
+    : readChunk("ServerUpdateAction");
   const devices = exportName(
     server.code.slice(server.code.lastIndexOf("export{")),
-    match(
-      server.code,
-      /let [\w$]+=([\w$]+)\.state\(\{environmentId:[\w$]+,input:\{\}\}\);return [\w$]+\.getNodes\(\)\.has/,
-    ),
+    match(server.code, registryPattern),
   );
   const device = readChunk("DeviceStreamView");
   const deviceAccess = imported(
@@ -277,7 +279,7 @@ ${quietVisits ? `const fleetVisit = fleetVisitTracker(${react}, ${tracker});` : 
   );
   const stream = match(
     device.code,
-    /([\w$]+)\(\{environmentId:[\w$]+\.environmentId,hostId:[\w$]+\.hostId,platform:[\w$]+\.platform,deviceId:[\w$]+\.deviceId,access:/,
+    /([\w$]+)\(\{(?:resolve:[\w$]+,)?environmentId:[\w$]+\.environmentId,hostId:[\w$]+\.hostId,platform:[\w$]+\.platform,deviceId:[\w$]+\.deviceId,access:/,
   );
   // Expose the stream atom only in the staged client. Its finalizer owns teardown.
   fs.appendFileSync(
