@@ -153,13 +153,16 @@ module.exports = function attach(directory, revision, html, fleetVersion = "") {
         .map((s) => s.trim().split(/\s+as\s+/))
         .find(([e, l = e]) => l === local)?.[0];
     const renderer = exportOf(
-      auth.match(/([\w$]+)\.create\([\w$]+,\{theme:/)?.[1],
+      auth.match(/([\w$]+)\.create\([\w$]+,\{(?:host:[\w$]+,)?theme:/)?.[1],
     );
     const theme = exportOf(
-      auth.match(/\.create\([\w$]+,\{theme:([\w$]+)\(/)?.[1],
+      auth.match(/\.create\([\w$]+,\{(?:host:[\w$]+,)?theme:([\w$]+)\(/)?.[1],
     );
+    // Newer T3 builds pass a host (resize, labels, paste) to the renderer.
+    const hostLocal = auth.match(/\.create\([\w$]+,\{host:([\w$]+),/)?.[1];
+    const host = hostLocal && exportOf(hostLocal);
     if (gpu && renderer && theme)
-      shell = `loadTerminal: () => import("./${drawer}").then(m => ({ renderer: m.${renderer}, theme: m.${theme} })),`;
+      shell = `loadTerminal: () => import("./${drawer}").then(m => ({ renderer: m.${renderer}, theme: m.${theme}${host ? `, host: m.${host}` : ""} })),`;
   } catch {}
   // Follow the same lazy imports as T3's Usage and preview panels.
   const readChunk = (name) => {

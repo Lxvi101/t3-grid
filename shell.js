@@ -48,6 +48,20 @@ export const shellThemes = {
   },
 };
 
+// Pull a readable message out of an Effect Cause without depending on Effect.
+function failureText(cause, depth = 0) {
+  if (!cause || depth > 6) return "unknown error";
+  if (typeof cause === "string") return cause;
+  const e = cause.error ?? cause.defect ?? cause.failure;
+  if (e) return e.message || e._tag || failureText(e, depth + 1);
+  for (const k of ["failures", "reasons", "left", "right", "cause"]) {
+    const v = cause[k];
+    if (Array.isArray(v) && v.length) return failureText(v[0], depth + 1);
+    if (v && typeof v === "object") return failureText(v, depth + 1);
+  }
+  return cause.message || cause._tag || String(cause);
+}
+
 export function shellPanel(body, api, tile, theme = "dark") {
   body.innerHTML =
     '<div class="shell-view"></div><div class="shell-state" role="status" hidden><span></span><button>Restart</button></div>';
@@ -77,7 +91,10 @@ export function shellPanel(body, api, tile, theme = "dark") {
   };
   function paint() {
     const result = api.store.get(atom);
-    if (result?._tag === "Failure") return say("Terminal unavailable", true);
+    if (result?._tag === "Failure") {
+      console.warn("Fleet terminal attach failed", result.cause);
+      return say("Terminal unavailable: " + failureText(result.cause), true);
+    }
     const buffer = result?.value;
     if (!buffer || !term) return;
     const out = buffer.output;
@@ -147,8 +164,9 @@ export function shellPanel(body, api, tile, theme = "dark") {
   }
   api
     .loadTerminal()
-    .then(({ renderer }) =>
+    .then(({ renderer, host }) =>
       renderer.create(view, {
+        ...(host ? { host } : {}),
         theme: shellThemes[theme],
         font: { size: 12.5 },
         onData: (data) => send(data),
