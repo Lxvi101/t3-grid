@@ -12,11 +12,14 @@ settings="$HOME/.t3/userdata/desktop-settings.json"
 mkdir -p "$HOME/.t3/userdata" "$temp/src/test"
 cp build.sh rebuild.sh install-updater.sh ./*.js ./*.cjs ./*.css "$temp/src/"
 cp test/*.test.mjs "$temp/src/test/"
+cp -R fonts "$temp/src/"
 cd "$temp/src"
 printf '{"customFrontend":{"directory":"%s"}}\n' "$target" > "$settings"
 ./build.sh --if-needed
 test -s "$target/index.html"
 test -s "$target"/drawing-*.js
+test -s "$target"/ink-*.js
+test -s "$target/fonts/shantell-sans.woff2"
 test ! -e "$target"/whiteboard-*/sdk.js
 grep -q 'composerDrafts:' "$target"/assets/main-*.js
 cp "$target/index.html" "$temp/first"

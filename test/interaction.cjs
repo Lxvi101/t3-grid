@@ -706,7 +706,7 @@ window.rows=rows;
     await page.keyboard.press("d");
     await page.locator(".ink-tools").waitFor();
     assert.equal(await composer.inputValue(),"Quoted fd");
-    await page.locator(".ink-tools [data-cmd=done]").click();
+    await page.locator(".ink-bar [data-cmd=done]").click();
     assert.equal(await page.locator(".peek-frame").isVisible(), false);
     assert.equal(await chat.evaluate((el) => el.dispatchEvent(new WheelEvent("wheel", {
       bubbles: true, cancelable: true, deltaY: 100,

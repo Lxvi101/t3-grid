@@ -4,11 +4,13 @@ Fleet adds a live canvas to T3 Code, showing agent threads across your connected
 
 ![Fleet canvas with linked agent sessions](docs/canvas.png)
 
-## What's new in 1.5
+## What's new in 1.6
 
-Press **D** to [draw on the canvas](#draw-directly-on-the-canvas). Sketch a plan, drop screenshots and connect arrows to live threads. Select a drawing and choose **To agent** to attach it to a draft.
+**[Drawing](#draw-directly-on-the-canvas) is rebuilt.** Press **D** for smoother ink, a tool dock at the bottom and styles on the right. New: sticky notes, a highlighter, a laser pointer, more shapes with labels, rotation and a right-click menu.
 
-**Dragging empty space now selects** cards and drawings together. Hold **Space** and drag to pan. To add a note, right-click the canvas and choose **Note**.
+**Strokes no longer vanish.** Dots, quick flicks and interrupted strokes are kept, and a failed save is retried until it works.
+
+Details are in the [1.6 release notes](https://github.com/Lxvi101/t3-grid/releases/tag/v1.6.0). Earlier: [1.5](https://github.com/Lxvi101/t3-grid/releases/tag/v1.5.0).
 
 ## Install
 
@@ -38,14 +40,15 @@ The installer keeps the source at `~/.t3/frontend-src/fleet` and installs an upd
 
 ## Draw directly on the canvas
 
-Press **D** or click **Draw**. Sketch over live threads, label a workflow or drop screenshots onto the canvas. Choose **Done** to work with the cards again. Drawings stay visible and move with the canvas. They autosave locally on this Mac.
+Press **D** or click **Draw**. Sketch over live threads, label a workflow or drop screenshots onto the canvas. Choose **Done** to work with the cards again. Drawings stay visible and move with the canvas.
 
-- Click the color swatch at the left of the toolbar for colors, stroke widths, fills and other styles. Select objects to see their editing and layer controls there. Press **Esc** to close the palette.
-- Use **P** for free draw, **R** for rectangles, **O** for ellipses, **D** for diamonds, **L** for lines, **A** for arrows, **T** for text and **E** to erase. Hold **Shift** to constrain shapes and angles. **Q** toggles **Lock tool**. The number keys **1–9, 0** select tools in toolbar order.
-- Hold **Option** while drawing a shape to draw from its center, or Option-drag a selection to duplicate it. Resize from any corner. Copy and apply styles with **⌘⌥C** and **⌘⌥V**.
-- Start or end an arrow on a thread, panel or shape to attach it. Moving the object moves the arrow endpoint. Drag either endpoint with **V** (Select) to change the connection. Hold **⌘** to skip snapping.
-- Select an arrow or line and drag a purple midpoint to add a bend. Double-click a white bend handle to remove it. Choose **Rounded** for smooth curves, **Sharp** for straight segments or **Round elbow** for an automatic right-angle route. Switching back restores your bends. Set each arrowhead independently or swap them.
-- Drag a selection box or Shift-click to select several objects. Use **⌘G** to group or ungroup, **⌘D** to duplicate, **⌘[** or **⌘]** to send to back or bring to front, and **⌘Z** or **⌘⇧Z** to undo or redo. Double-click text to edit it. Drag the corner handle while typing to scale the text, or drag any corner after selecting the label. Hold Space and drag to pan.
+- **Tools** are in the dock at the bottom: **V** select, **H** hand, **D** or **P** draw, **E** eraser, **A** arrow, **T** text, **N** sticky note, **I** image, **R** rectangle, **O** ellipse and **L** line. The arrow at its end opens more shapes, a highlighter (**⇧D**) and a laser pointer (**K**) whose marks fade. **1–9** pick tools in dock order. **G** goes back to the last shape, and **Q** keeps a tool active after you use it.
+- **Styles** are on the right: colors, opacity, fill, stroke, size, and fonts for text. They apply to what is selected and to what you draw next. Black ink turns white on a dark canvas, so it always shows.
+- **Ink** keeps everything you draw, down to a dot. Only **Esc** while the button is still down throws a stroke away. Hold **Shift** for a straight line. Drawings save on this Mac as you make them. If a save fails, Fleet shows **Not saved yet** and keeps trying.
+- **Shapes** can be dragged out or placed with a click. Hold **Shift** for equal sides or **Option** to draw from the center. Double-click a shape, note, arrow or empty space to type. **Enter** or **Esc** finishes the text; **Shift-Enter** starts a new line.
+- **Select** by clicking or dragging a box. An empty shape is picked by its outline or a click inside it, so you can still reach what it surrounds. Drag the corners or sides to resize, or the handle above to turn. Hold **⌘** while dragging to line up with other shapes and cards, or **Option** to drag a copy.
+- **Arrows** attach to a thread, panel or shape and follow it. Hold **⌘** to skip that. Drag a blue midpoint to bend an arrow; double-click a white bend handle to remove it. Choose **Rounded**, **Sharp** or **Elbow** paths and set each arrowhead.
+- **Right-click** a drawing to copy, group, align, reorder, flip or lock it. **⌘C**, **⌘X**, **⌘V** and **⌘D** work as usual, **⌘G** groups, **[** and **]** send to back or bring to front, and **⌘Z** and **⇧⌘Z** undo and redo. Copy and apply a style with **⌘⌥C** and **⌘⌥V**.
 - Paste or drop PNG, JPEG or WebP images while drawing. **To agent** attaches the selected drawing objects, or all drawing objects if nothing is selected, as a PNG in a draft. Live thread contents stay out of the image.
 
 ## How to get your usage display right

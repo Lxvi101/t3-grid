@@ -77,8 +77,8 @@ const shell = fs
     await page.keyboard.press("d");
     await page.locator(".ink-tools").waitFor();
     await page.keyboard.press("r");
-    assert.equal(await page.locator("[data-tool=rect]").getAttribute("aria-pressed"), "true");
-    await page.locator(".ink-tools [data-cmd=done]").click();
+    assert.equal(await page.locator(".ink-slot [data-tool=rect]").getAttribute("aria-pressed"), "true");
+    await page.locator(".ink-bar [data-cmd=done]").click();
     await page.keyboard.type("xyz");
     assert.deepEqual(await drafts(), ["first", "second"]);
     await first.click();

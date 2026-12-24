@@ -374,6 +374,14 @@ export function install(api) {
   const ink = drawing({
     dialog, board, notify, boxOf,
     view: () => ({ x, y, z }),
+    pan: (dx, dy) => {
+      auto = false;
+      x += dx;
+      y += dy;
+      transform();
+      paintNow();
+      remember();
+    },
     targets: () => [...surface.cards, ...surface.tiles],
     hideEmpty: (hasInk) => { if (hasInk) empty.hidden = true; },
     onLoad: () => {
@@ -417,14 +425,12 @@ export function install(api) {
   let gridScale = 0,
     paintRequest = 0;
   function transform() {
-    ink.placeLabel();
     ink.viewport();
     board.style.transform = `translate3d(${x}px,${y}px,0) scale(${z})`;
     const step = 24 * z,
       wrap = (v) => (((v + 64) % step) + step) % step;
     if (gridScale !== z) {
       gridScale = z;
-      ink.zoom();
       grid.style.backgroundSize = `${step}px ${step}px`;
       const label = Math.round(z * 100) + "%";
       if (zoomLabel.textContent !== label) zoomLabel.textContent = label;
@@ -2701,7 +2707,12 @@ export function install(api) {
   }
   dialog.addEventListener("contextmenu", (e) => {
     if (fromChat(e)) return;
-    if (ink.active()) { e.preventDefault(); ink.close(); return; }
+    if (ink.active() && e.target.closest(".ink-input,.ink-ui")) {
+      e.preventDefault();
+      const items = e.target.closest(".ink-input") && ink.context(e);
+      if (items) openMenu(e.clientX, e.clientY, items);
+      return;
+    }
     // Text fields and panel content keep their own menu.
     if (
       e.target.closest(
@@ -4219,7 +4230,7 @@ export function install(api) {
     "wheel",
     (e) => {
       // Menus scroll natively. Scrolling anywhere else closes them.
-      if (e.target.closest(".ctx,.chip-preview,.ink-tools")) return;
+      if (e.target.closest(".ctx,.chip-preview,.ink-ui")) return;
       closeMenu();
       if (e.target.closest(".pop,.pop-scrim")) return;
       const scrollable = e.target.closest(".body,.usage");

@@ -77,6 +77,9 @@ try {
   const modules = [
     "inlineChat",
     "drawing",
+    "ink",
+    "inkstore",
+    "freehand",
     "rough",
     "graph",
     "canvas",
@@ -111,6 +114,12 @@ try {
       content.replace(local, '"./$1-' + revision + '.js"'),
     );
   }
+  // The handwritten font for labels in drawings.
+  fs.mkdirSync(path.join(stage, "fonts"), { recursive: true });
+  fs.copyFileSync(
+    path.join(__dirname, "fonts/shantell-sans.woff2"),
+    path.join(stage, "fonts/shantell-sans.woff2"),
+  );
   if (!html.includes("<head>")) throw Error("T3 index.html has no <head> for the import map");
   fs.writeFileSync(path.join(stage, marker), version + "\n");
   fs.writeFileSync(
