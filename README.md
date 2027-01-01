@@ -14,7 +14,7 @@ Details are in the [1.6 release notes](https://github.com/Lxvi101/t3-grid/releas
 
 ## Install
 
-You need macOS, Git, and a signed **T3 Code (Beta)** app with **View → Use Custom Frontend…**. Fleet was tested with T3 Code 0.1.17. Connected machines can run any OS. No separate Node, Bun, server or MCP setup is needed.
+You need macOS, Git, and a signed **T3 Code (Beta)** app with **View → Use Custom Frontend…**. Fleet was tested with T3 Code 0.1.18. Connected machines can run any OS. No separate Node, Bun, server or MCP setup is needed.
 
 ```sh
 curl -fsSL https://github.com/Lxvi101/t3-grid/releases/latest/download/install.sh | sh

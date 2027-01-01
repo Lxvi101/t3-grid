@@ -21,9 +21,12 @@ function providerIcons(code) {
     const body = code.slice(start, end);
     const fill = body.match(/fill-\[(#[\da-f]{6})\]/i)?.[1];
     let inner = "";
-    for (const m of body.matchAll(/jsx\)\(`path`,\{((?:fillRule:`\w+`,clipRule:`\w+`,)?)d:`([^`]+)`/g)) {
+    for (const m of body.matchAll(/jsx\)\(`path`,\{((?:fillRule:`\w+`,clipRule:`\w+`,)?)d:(?:`([^`]+)`|([\w$]+))/g)) {
+      // T3 may keep a path it uses twice in a constant.
+      const d = m[2] ?? code.match(new RegExp("[,; ]" + esc(m[3]) + "=`([^`]+)`"))?.[1];
+      if (!d) continue;
       const rule = m[1] ? ' fill-rule="evenodd" clip-rule="evenodd"' : "";
-      inner += `<path${rule} d="${m[2]}"/>`;
+      inner += `<path${rule} d="${d}"/>`;
     }
     const href = body.match(/jsx\)\(`image`,\{href:([\w$]+),width:`(\d+)`,height:`(\d+)`/);
     if (href) {
@@ -180,7 +183,7 @@ module.exports = function attach(directory, revision, html, fleetVersion = "") {
   // Keep the original route mounted, including when Fleet has no cards.
   const route = readChunk("_chat");
   const side = chat.match(
-    /\(([\w$]+),\{value:!0,children:\(0,[\w$]+\.jsx\)\(([\w$]+),\{value:null,children:\(0,[\w$]+\.jsx\)\(([\w$]+),\{environmentId:[\w$]+\.environmentId,threadId:[\w$]+,routeKind:`server`,embedded:/,
+    /\(([\w$]+),\{value:!0,children:\(0,[\w$]+\.jsx\)\(([\w$]+),\{value:null,children:(?:\(0,[\w$]+\.jsx\)\(`div`,\{ref:[\w$]+,className:`contents`,children:)?\(0,[\w$]+\.jsx\)\(([\w$]+),\{environmentId:[\w$]+\.environmentId,threadId:[\w$]+,routeKind:`server`,embedded:/,
   );
   if (!side) throw Error("T3 embedded chat bindings changed");
   const [, background, panel, view] = side;
@@ -262,12 +265,15 @@ ${quietVisits ? `const fleetVisit = fleetVisitTracker(${react}, ${tracker});` : 
       /([\w$]+)\(\{access:[\w$]+,threadId:[\w$]+\.threadId,tabId:[\w$]+\.tabId,maxWidth:/,
     ),
   );
-  // T3 may bundle the device registry into main instead of a lazy chunk.
+  // T3 may bundle the device registry into main or the shared chunk instead
+  // of a lazy one.
   const registryPattern =
     /let [\w$]+=([\w$]+)\.state\(\{environmentId:[\w$]+,input:\{\}\}\);return [\w$]+\.getNodes\(\)\.has/;
   const server = registryPattern.test(js)
     ? { file: main, code: js }
-    : readChunk("ServerUpdateAction");
+    : registryPattern.test(deps)
+      ? { file: chunk, code: deps }
+      : readChunk("ServerUpdateAction");
   const devices = exportName(
     server.code.slice(server.code.lastIndexOf("export{")),
     match(server.code, registryPattern),
@@ -277,7 +283,7 @@ ${quietVisits ? `const fleetVisit = fleetVisitTracker(${react}, ${tracker});` : 
     device.code,
     match(
       device.code,
-      /renewAccess:\(\)=>([\w$]+)\([\w$]+\.environmentId,[\w$]+\.hostId\)/,
+      /(?:renewAccess:|return ?)\(\)=>([\w$]+)\([\w$]+\.environmentId,[\w$]+\.hostId\)/,
     ),
   );
   const stream = match(

@@ -22,6 +22,10 @@ test -s "$target"/ink-*.js
 test -s "$target/fonts/shantell-sans.woff2"
 test ! -e "$target"/whiteboard-*/sdk.js
 grep -q 'composerDrafts:' "$target"/assets/main-*.js
+# Logos are optional to the build, so a T3 change drops them without an error.
+for driver in codex claudeAgent; do
+  grep -q "\"$driver\":{\"svg\":" "$target"/assets/main-*.js
+done
 cp "$target/index.html" "$temp/first"
 ./build.sh --if-needed
 cmp "$temp/first" "$target/index.html"
