@@ -11,15 +11,21 @@
 #   FLEET_VERSION  release tag or branch to install (default: this release)
 #   T3_APP         T3 Code app bundle (default: /Applications/T3 Code (Beta).app)
 #   FLEET_DIR      where the source checkout lives (default: ~/.t3/frontend-src/fleet)
+# Only for forks of T3 Code:
+#   T3_HOME        the fork's data folder (default: ~/.t3)
+#   T3_SIGNATURE   the code signature its app must have (default: T3 Code's)
 set -eu
 
 version=${FLEET_VERSION:-v1.6.1}
 repo=${FLEET_REPO:-https://github.com/Lxvi101/t3-grid.git}
-dir=${FLEET_DIR:-"$HOME/.t3/frontend-src/fleet"}
+home=${T3_HOME:-"$HOME/.t3"}
+dir=${FLEET_DIR:-"$home/frontend-src/fleet"}
 app=${T3_APP:-"/Applications/T3 Code (Beta).app"}
-target="$HOME/.t3/frontends/t3-fleet"
-settings="$HOME/.t3/userdata/desktop-settings.json"
+target="$home/frontends/t3-fleet"
+settings="$home/userdata/desktop-settings.json"
+# A fork gets its own job, so it can run next to T3 Code.
 label=local.t3code.fleet-rebuild
+[ "$home" = "$HOME/.t3" ] || label="local.$(basename "$home" | tr -cd 'A-Za-z0-9-').fleet-rebuild"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 updater=1
 action=install
@@ -46,7 +52,7 @@ for arg in "$@"; do
       say "Fleet Canvas installer $version for T3 Code on macOS."
       say "Install:   curl -fsSL https://github.com/Lxvi101/t3-grid/releases/latest/download/install.sh | sh"
       say "Options:   --no-updater, --uninstall (pass after 'sh -s --' when piping)"
-      say "Settings:  FLEET_VERSION, T3_APP, FLEET_DIR"
+      say "Settings:  FLEET_VERSION, T3_APP, FLEET_DIR, and for forks T3_HOME, T3_SIGNATURE"
       say "The old standalone dashboard lives on https://github.com/Lxvi101/t3-grid/tree/legacy"
       exit 0
       ;;
@@ -56,7 +62,8 @@ done
 
 [ "$(uname -s)" = Darwin ] || fail "Fleet Canvas needs T3 Code on macOS."
 case "$app" in /*) ;; *) fail "T3_APP must be an absolute path to the .app bundle." ;; esac
-export T3_APP="$app"
+case "$home" in /*) ;; *) fail "T3_HOME must be an absolute path." ;; esac
+export T3_APP="$app" T3_HOME="$home"
 
 active() {
   [ "$(/usr/bin/plutil -extract customFrontend.directory raw -o - "$settings" 2>/dev/null || :)" = "$target" ]
@@ -75,7 +82,7 @@ if [ "$action" = uninstall ]; then
   if [ -f "$target/.t3-fleet-build" ]; then
     step "Removing the built frontend"
     rm -rf "$target"
-    rm -f "$HOME/.t3/frontends/.fleet-installed"
+    rm -f "$home/frontends/.fleet-installed"
   fi
   say "Fleet Canvas is removed. Your canvas layout stays in T3 Code's local storage."
   [ -d "$dir" ] && say "The source checkout is still at $dir. Delete it if you no longer need it."

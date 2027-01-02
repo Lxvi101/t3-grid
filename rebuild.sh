@@ -2,12 +2,16 @@
 # Invoked under build.sh's lock. The unchanged path never starts Electron.
 set -eu
 app=${T3_APP:-"/Applications/T3 Code (Beta).app"}
+home=${T3_HOME:-"$HOME/.t3"}
+# Only build from an app its maker signed. Forks sign with their own identity.
+t3code='identifier "com.t3tools.t3code" and anchor apple generic and certificate leaf[subject.OU] = "ARK85ZXQ4Z"'
+signature=${T3_SIGNATURE:-"$t3code"}
 info="$app/Contents/Info.plist"
 archive="$app/Contents/Resources/app.asar"
-root="$HOME/.t3/frontends"
+root="$home/frontends"
 target="$root/t3-fleet"
 stamp="$root/.fleet-installed"
-settings="$HOME/.t3/userdata/desktop-settings.json"
+settings="$home/userdata/desktop-settings.json"
 case "${1:-}" in
   --if-needed)
     # Respect Restore Bundled Frontend and switches to other custom frontends.
@@ -36,7 +40,7 @@ if [ "${1:-}" = --if-needed ] && [ -f "$target/index.html" ] &&
 fi
 
 echo "$(/bin/date -u '+%Y-%m-%dT%H:%M:%SZ') Checking T3 Code $version ($build)"
-/usr/bin/codesign --verify --strict -R='identifier "com.t3tools.t3code" and anchor apple generic and certificate leaf[subject.OU] = "ARK85ZXQ4Z"' "$app"
+/usr/bin/codesign --verify --strict -R="$signature" "$app"
 bin="$app/Contents/MacOS/$(/usr/bin/plutil -extract CFBundleExecutable raw -o - "$info")"
 export ELECTRON_RUN_AS_NODE=1
 "$bin" --test test/*.test.mjs

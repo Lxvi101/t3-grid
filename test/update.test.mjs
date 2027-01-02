@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { newer, progress, latest, install } from "../update.js";
+import installCommand from "../install-command.cjs";
 
 test("only a newer release counts", () => {
   assert.equal(newer("v1.2.0", "v1.1.0"), true);
@@ -37,4 +38,13 @@ test("the latest release is cached between checks", async () => {
   await latest(fetchImpl, 1000 + 7 * 3600 * 1000);
   assert.equal(asked, 2);
   delete globalThis.localStorage;
+});
+test("T3 Code updates with the documented command, a fork with its own settings", () => {
+  const home = "/Users/me", app = "/Applications/T3 Code (Beta).app";
+  assert.equal(installCommand(install, {}, home), install);
+  assert.equal(installCommand(install, { T3_APP: app, T3_HOME: home + "/.t3" }, home), install);
+  assert.equal(
+    installCommand(install, { T3_APP: "/Applications/My 'T3' Fork.app", T3_HOME: home + "/.fork", T3_SIGNATURE: 'identifier "com.me.fork"' }, home),
+    install.replace(/sh$/, "") + `T3_APP='/Applications/My '\\''T3'\\'' Fork.app' T3_HOME='/Users/me/.fork' T3_SIGNATURE='identifier "com.me.fork"' sh`,
+  );
 });
