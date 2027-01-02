@@ -24,6 +24,18 @@ Save any drafts, then in T3 Code choose **View → Use Custom Frontend…**. Pre
 
 The installer keeps the source at `~/.t3/frontend-src/fleet` and installs an updater that rebuilds Fleet when T3 Code changes. To skip the updater, replace `sh` above with `sh -s -- --no-updater`. If your app is not in `/Applications`, set `T3_APP` to its absolute path before running `sh`.
 
+### Forks of T3 Code
+
+Fleet is made for T3 Code, and nothing changes there. If your app is a fork that keeps T3 Code's frontend, tell the installer where it is, which data folder it uses and how it is signed:
+
+```sh
+curl -fsSL https://github.com/Lxvi101/t3-grid/releases/latest/download/install.sh |
+  T3_APP="/Applications/My Fork.app" T3_HOME="$HOME/.my-fork" \
+  T3_SIGNATURE='identifier "com.example.my-fork" and anchor apple generic and certificate leaf[subject.OU] = "TEAMID1234"' sh
+```
+
+`codesign -dv "/Applications/My Fork.app"` shows the identifier and team. The updater and **Update to …** keep these settings, and both apps can have Fleet on the same Mac. Forks aren't tested: if the frontend differs too much, the build stops and your app stays as it is.
+
 ## Use Fleet
 
 - Open **Fleet** at the bottom of the T3 Code sidebar. Drag empty space to select threads, panels and drawings together. Drag a selected item to move the selection. Hold **Space** and drag to pan. Pinch or use **+** and **−** to zoom. Press **F** to fit everything. It follows T3 Code's appearance: light when T3 is light, dark when it's dark.

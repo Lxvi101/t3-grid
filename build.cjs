@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const os = require("node:os");
+const installCommand = require("./install-command.cjs");
 
 const [archive, identity] = process.argv.slice(2);
 const [expectedVersion, expectedBuild] = identity.split("/");
@@ -28,7 +29,7 @@ const version = JSON.parse(
 if (version !== expectedVersion)
   throw Error("Inconsistent T3 desktop and client versions");
 const client = path.join(archive, "apps/server/dist/client");
-const root = path.join(os.homedir(), ".t3", "frontends");
+const root = path.join(process.env.T3_HOME || path.join(os.homedir(), ".t3"), "frontends");
 const target = path.join(root, "t3-fleet");
 const marker = ".t3-fleet-build";
 const html = fs.readFileSync(path.join(client, "index.html"), "utf8");
@@ -111,7 +112,12 @@ try {
     const content = fs.readFileSync(path.join(__dirname, file), "utf8");
     fs.writeFileSync(
       path.join(stage, name),
-      content.replace(local, '"./$1-' + revision + '.js"'),
+      content
+        .replace(local, '"./$1-' + revision + '.js"')
+        .replace(
+          /(export const install =\s*)"([^"]+)"/,
+          (_, name, plain) => name + JSON.stringify(installCommand(plain)),
+        ),
     );
   }
   // The handwritten font for labels in drawings.

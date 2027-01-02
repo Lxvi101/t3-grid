@@ -67,3 +67,12 @@ test "$(/usr/bin/plutil -extract EnvironmentVariables.T3_APP raw -o - "$plist")"
 test "$(/usr/bin/plutil -extract ProgramArguments.0 raw -o - "$plist")" = "$PWD/build.sh"
 test "$(/usr/bin/plutil -extract ProgramArguments.1 raw -o - "$plist")" = "--if-needed"
 echo "Verified the updater uses the selected app and source directory"
+test "$(/usr/bin/plutil -extract EnvironmentVariables.T3_HOME raw -o - "$plist")" = "$HOME/.t3"
+
+fork='identifier "com.example.fork"'
+T3_HOME="$HOME/.fork" T3_SIGNATURE="$fork" T3_APP="$temp/Example App.app" PATH="$temp/bin:$PATH" ./install-updater.sh
+plist="$HOME/Library/LaunchAgents/local.fork.fleet-rebuild.plist"
+test "$(/usr/bin/plutil -extract EnvironmentVariables.T3_HOME raw -o - "$plist")" = "$HOME/.fork"
+test "$(/usr/bin/plutil -extract EnvironmentVariables.T3_SIGNATURE raw -o - "$plist")" = "$fork"
+test "$(/usr/bin/plutil -extract WatchPaths.3 raw -o - "$plist")" = "$HOME/.fork/userdata/desktop-last-started-version"
+echo "A fork gets its own updater next to T3 Code's"

@@ -64,3 +64,16 @@ mkdir -p "$temp/other"
 FLEET_DIR="$temp/other" refused --no-updater
 grep -q "isn't a Fleet checkout" "$temp/out"
 echo "Refuses to install into an unrelated folder"
+
+# A fork of T3 Code: everything goes into its own folder, T3 Code's stays as it was.
+# sh keeps what the calls above set for their function.
+unset FLEET_DIR FLEET_VERSION
+before=$(find "$HOME/.t3" -type f | sort | xargs shasum | shasum)
+T3_HOME="$HOME/.fork" run --no-updater
+test -s "$HOME/.fork/frontends/t3-fleet/index.html"
+test -d "$HOME/.fork/frontend-src/fleet/.git"
+grep -q "T3_HOME='$HOME/.fork' " "$HOME/.fork/frontends/t3-fleet"/update-*.js
+test "$before" = "$(find "$HOME/.t3" -type f | sort | xargs shasum | shasum)"
+T3_HOME="$HOME/.fork" T3_SIGNATURE='identifier "com.example.other"' refused --no-updater
+grep -q "The build failed" "$temp/out"
+echo "A fork installs into its own folder, and only from an app with its signature"
